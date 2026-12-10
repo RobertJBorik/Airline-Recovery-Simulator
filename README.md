@@ -30,15 +30,22 @@ Writes `results/simulation_results.csv` and `results/flight_results.csv`. Reserv
 
 `cyclicalAircraftSwap` searches for a feasible cycle of three or four active aircraft. It only reassigns rotations when each aircraft is already at the next flight's origin and available by that flight's current departure time. The shortest feasible cycle is selected, with aircraft tail numbers providing a deterministic tie-break. In-progress flights are not reassigned.
 
-### 3. Analytics Dashboard
+### 3. Interactive Dashboard
 
-Reads the experiment CSVs and compares total and propagated delay, completed flights, reserve activations, and delay avoided by strategy. It also includes flight-level results.
+The Streamlit dashboard has four workspaces:
+
+- **Overview** summarizes the available results and compares delay across recovery strategies.
+- **Create simulation** lets users set the operating horizon, disruption probabilities and ranges, compare all recovery strategies or select one, and configure the trigger threshold, seed, and number of runs.
+- **Network replay** animates aircraft between airport locations for a selected strategy and simulation run. Aircraft movement is interpolated for visualization and is not live tracking.
+- **Data & downloads** filters flight records and exports filtered or complete flight and simulation-summary CSVs.
+
+The dashboard uses the existing result CSVs as its initial overview and fallback dataset. Simulations created in the dashboard are kept in the current Streamlit session and can be downloaded from **Data & downloads**.
 
 ```powershell
 streamlit run dashboard.py
 ```
 
-Run the experiment first to generate dashboard data. The dashboard will explain when those artifacts are missing or empty.
+Running `python main.py` remains available for generating the full batch experiment CSVs.
 
 ## Setup and Tests
 
@@ -50,4 +57,4 @@ python -m pip install -r requirements.txt
 
 ## Data Flow
 
-The scheduler reads JSON inputs and creates rotations. The simulator reuses that schedule across paired random seeds and writes summary and flight-level CSVs. The dashboard consumes those CSV artifacts; it does not run simulations itself.
+The scheduler reads JSON inputs and creates rotations. The simulator reuses that schedule across paired random seeds and writes summary and flight-level CSVs. The dashboard can read those CSV artifacts or run a custom scenario interactively.

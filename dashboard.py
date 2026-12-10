@@ -1,78 +1,63 @@
-import streamlit as st
-import pandas as pd
-import plotly.express as px
 from pathlib import Path
 
-from dashboard_tabs import analytics
-from dashboard_tabs import flight
-from dashboard_tabs import overview
-from dashboard_tabs import replay
+import pandas as pd
+import streamlit as st
 
-st.set_page_config(page_title="Airline Operations Recovery Simulator", page_icon="✈️", layout="wide")
+from dashboard_tabs import create_simulation, dataset, overview, visualization
 
-st.title("Airline Operations Recovery & Delay Propagation Simulator")
 
-@st.cache_data
-def load_data():
-    results_path = Path("results/simulation_results.csv")
-    flights_path = Path("results/flight_results.csv")
-    if not results_path.is_file() or not flights_path.is_file():
-        raise FileNotFoundError("Run `python main.py` to generate dashboard results.")
+ROOT = Path(__file__).resolve().parent
+RESULTS_PATH = ROOT / "results" / "simulation_results.csv"
+FLIGHTS_PATH = ROOT / "results" / "flight_results.csv"
 
-    results = pd.read_csv(results_path)
-    flights = pd.read_csv(flights_path)
-    return results, flights
+st.set_page_config(
+    page_title="Airline Recovery Simulator",
+    page_icon="✈️",
+    layout="wide",
+)
 
-try:
-    results_df, flights_df = load_data()
-except (FileNotFoundError, pd.errors.EmptyDataError) as error:
-    st.warning(str(error))
-    st.stop()
 
-if results_df.empty or flights_df.empty:
-    st.warning("No simulation results are available. Run `python main.py` to generate them.")
-    st.stop()
+@st.cache_data(show_spinner=False)
+def load_summary(path, modified_time):
+    del modified_time
+    return pd.read_csv(path)
 
-st.divider()
 
-col1, col2, col3, col4 = st.columns(4)
+@st.cache_data(show_spinner="Loading flight records...")
+def load_flights(path, modified_time):
+    del modified_time
+    return pd.read_csv(path)
 
-with col1:
-    st.metric(
-        "Flight Records",
-        f"{len(flights_df):,}"
-    )
 
-with col2:
-    st.metric(
-        "Average Weekly Delay Minutes",
-        f"{results_df['total_delay_minutes'].mean():.1f} min"
-    )
+def current_summary():
+    if "simulation_results" in st.session_state:
+        return st.session_state["simulation_results"]
+    if RESULTS_PATH.is_file() and RESULTS_PATH.stat().st_size:
+        return load_summary(str(RESULTS_PATH), RESULTS_PATH.stat().st_mtime)
+    return pd.DataFrame()
 
-with col3:
-    cancel_rate = (flights_df["status"].eq("Cancelled").mean()*  100)
 
-    st.metric(
-        "Cancellation Rate",
-        f"{cancel_rate:.2f}%"
-    )
+def current_flights():
+    if "flight_results" in st.session_state:
+        return st.session_state["flight_results"]
+    if FLIGHTS_PATH.is_file() and FLIGHTS_PATH.stat().st_size:
+        return load_flights(str(FLIGHTS_PATH), FLIGHTS_PATH.stat().st_mtime)
+    return pd.DataFrame()
 
-with col4:
-    st.metric(
-        "Worst Single Flight Delay",
-        f"{results_df['max_delay'].max()} min"
-    )
-    
-overview_tab, analytics_tab, flights_tab, replay_tab = st.tabs(["Overview", "Analytics", "Flight Data", "Replay"])
 
-with overview_tab:
-    overview.render(results_df, flights_df)
+st.sidebar.title("✈️ Airline Recovery")
+page = st.sidebar.radio(
+    "Workspace",
+    ["Overview", "Create simulation", "Network replay", "Data & downloads"],
+    label_visibility="collapsed",
+)
+st.sidebar.caption("Explore disruption scenarios and recovery outcomes.")
 
-with analytics_tab:
-    analytics.render(results_df)
-
-with flights_tab:
-    flight.render(flights_df)
-
-with replay_tab:
-    replay.render(flights_df)
+if page == "Overview":
+    overview.render(current_summary())
+elif page == "Create simulation":
+    create_simulation.render(ROOT)
+elif page == "Network replay":
+    visualization.render(current_flights(), ROOT)
+else:
+    dataset.render(current_summary(), current_flights())
