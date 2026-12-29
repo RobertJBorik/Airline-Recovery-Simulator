@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from dashboard_tabs import create_simulation, dataset, overview, visualization
+from dashboard_tabs import copilot, create_simulation, dataset, overview, visualization
 
 
 ROOT = Path(__file__).resolve().parent
@@ -48,15 +48,23 @@ def current_flights():
 st.sidebar.title("✈️ Airline Recovery")
 page = st.sidebar.radio(
     "Workspace",
-    ["Overview", "Create simulation", "Network replay", "Data & downloads"],
+    [
+        "Overview",
+        "Create simulation",
+        "Ops Copilot",
+        "Network replay",
+        "Data & downloads",
+    ],
     label_visibility="collapsed",
 )
-st.sidebar.caption("Explore disruption scenarios and recovery outcomes.")
+st.sidebar.caption("Explore disruption scenarios, OR-Tools optimization, ML risk, and recovery outcomes.")
 
 if page == "Overview":
-    overview.render(current_summary())
+    overview.render(current_summary(), ROOT)
 elif page == "Create simulation":
     create_simulation.render(ROOT)
+elif page == "Ops Copilot":
+    copilot.render(current_summary(), ROOT)
 elif page == "Network replay":
     visualization.render(current_flights(), ROOT)
 else:

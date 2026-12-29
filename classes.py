@@ -98,6 +98,7 @@ class Flight:
     recovery_action: str | None = None
     recovery_aircraft_id: str | None = None
     recovery_reposition_minutes: int = 0
+    storm_affected: bool = False
 
     cancellation_reason: str | None = None
     status: str = "Scheduled"
@@ -140,6 +141,7 @@ class Flight:
         self.recovery_action = None
         self.recovery_aircraft_id = None
         self.recovery_reposition_minutes = 0
+        self.storm_affected = False
 
         self.status = "Scheduled"
         self.cancellation_reason = None
@@ -176,3 +178,4 @@ class SimulationState:
     recovery_manager: object 
     simulation_seed: int = 0
     airports: dict[str, Airport] | None = None
+    storm_windows: dict[str, list[tuple[int, int, int]]] = field(default_factory=dict)

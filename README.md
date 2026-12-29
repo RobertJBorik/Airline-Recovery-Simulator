@@ -1,60 +1,92 @@
 # Airline Operations Recovery Simulator
 
-A coordinated airline operations project with three independently runnable parts: a flight scheduler, a disruption and recovery simulator, and an analytics dashboard.
+An event-driven airline operations, **Operations Research (`OR-Tools`)**, **Machine Learning**, and **Monte Carlo simulation** platform modeling delay propagation, correlated hub storms, and recovery policies across a 20-airport, 40-aircraft network.
 
 Live dashboard: https://airline-recovery-simulator.streamlit.app/
 
-## The Three Parts
+## Architecture
 
-### 1. Schedule Generator
-
-Builds multi-day aircraft rotations from the airport, aircraft, and route data in `data/`. Reserve aircraft are held out of planned rotations for recovery use.
-
-```powershell
-python scheduler.py
+```mermaid
+flowchart LR
+    D["data/*.json<br/>(20 airports, 40 aircraft, 64 routes)"] --> S["scheduler.py<br/>Multi-day rotations"]
+    S --> SIM["simulation.py + events.py<br/>Discrete-event engine + Hub storms"]
+    SIM --> REC["recovery/<br/>Heuristics + OR-Tools CP-SAT + ML"]
+    REC --> MET["metrics.py + analysis.py<br/>Costs + Paired t-test / Wilcoxon / 95% CI"]
+    SIM --> ML["ml/delay_predictor.py<br/>Cascade risk classifier"]
+    MET --> UI["dashboard.py (Streamlit)<br/>Overview · Create · Ops Copilot · Replay · Data"]
+    ML --> UI
 ```
 
-Writes `results/schedule.csv`.
+## Key Capabilities
 
-### 2. Recovery Simulation
+1. **Schedule Generator (`scheduler.py`)**
+   - Builds multi-day aircraft rotations from `data/`, holding reserve aircraft aside for disruption recovery.
+2. **Event-Driven Simulation (`simulation.py`, `events.py`)**
+   - Runs paired-seed Monte Carlo experiments with weather, gate, and maintenance disruptions.
+   - Optional **correlated hub weather storms** (`enable_hub_storms=True`) delaying all departures at stormed hubs within multi-hour windows.
+   - Supports **uniform** and **lognormal** (heavy-tailed) delay distributions.
+   - Optional **strategic cancellation recovery** preserving flight conservation (`completed + cancelled == total_flights`) and spatial continuity.
+   - Operational cost KPIs in USD (`delay_cost`, `ferry_cost`, `cancellation_cost`, `swap_cost`, `total_operating_cost`).
+3. **7 Recovery Policies (`recovery/`)**
+   - `none`: Baseline with no intervention.
+   - `activateReserve`: Deploys an idle reserve already at the disrupted origin.
+   - `activateReserveReposition`: Ferries an idle reserve from another airport using great-circle distance + turnaround time.
+   - `aircraftSwap`: Pairwise swap of remaining rotations between two aircraft at the origin.
+   - `cyclicalAircraftSwap`: Deterministic search for feasible 3- or 4-aircraft rotation cycles.
+   - `optimizedRecovery`: Rolling-horizon **Google `OR-Tools` CP-SAT** optimizer jointly weighing reserve activation, reserve ferry repositioning, pairwise swaps, and multi-aircraft cycles to minimize total cost.
+   - `proactiveML`: Uses the trained cascade delay risk predictor to trigger `optimizedRecovery` before a delay crosses the static 30-minute threshold.
+4. **Paired Statistical Analysis (`analysis.py`)**
+   - Computes 95% confidence intervals, paired *t*-test and Wilcoxon signed-rank *p*-values, and Cohen's *d* effect sizes across paired simulation seeds.
+5. **ML Cascade Risk Predictor (`ml/delay_predictor.py`)**
+   - Trains a `LogisticRegression` baseline and `HistGradientBoostingClassifier` on rotation-ordered, leakage-free pre-departure features to predict `propagated_delay >= 30 min`.
+6. **Ops What-If Copilot (`copilot/tools.py`, `dashboard_tabs/copilot.py`)**
+   - Tool-using natural-language interface inside the dashboard that runs live scenarios, queries paired statistical tables, summarizes storm impact, and reports ML evaluation metrics directly from computed outputs (works offline with no API key).
 
-Runs seeded Monte Carlo experiments with weather, gate, and maintenance disruptions. Each seed uses the same generated schedule and per-flight disruption draws under `none`, `activateReserve`, `activateReserveReposition`, `aircraftSwap`, and `cyclicalAircraftSwap` strategies, so results can be compared on a paired basis.
+## Benchmark Results (Hub Storms + Lognormal Delays)
 
-```powershell
-python main.py
-```
+15 paired Monte Carlo seeds × 5 operating days × 7 strategies (`enable_hub_storms=True`, `hub_storm_probability=0.30`, `delay_distribution="lognormal"`):
 
-Writes `results/simulation_results.csv` and `results/flight_results.csv`. Reserve policies activate when connection delay reaches the configured threshold (30 minutes by default) and an unused reserve can cover the next flight by its scheduled departure. `activateReserve` requires the reserve to already be at the flight's origin; `activateReserveReposition` can instead reposition it directly from its current airport when the estimated ferry time (great-circle distance at cruise speed plus taxi buffer), followed by turnaround time, fits the available window. An activated reserve takes over that aircraft's remaining rotation, preventing that connection delay from propagating.
+| Strategy | Mean Delay (min) | 95% CI (min) | vs. `none` | Paired *t*-test *p* | Mean Cost (USD) | Significant (α=0.05) |
+|---|---:|---:|---:|---:|---:|:---:|
+| **`optimizedRecovery` (OR-Tools)** | **42,379** | [37,395, 47,364] | **−32.0%** | `0.000001` | **\$3,188,252** | Yes |
+| **`proactiveML`** | **42,379** | [37,395, 47,364] | **−32.0%** | `0.000001` | **\$3,188,252** | Yes |
+| `activateReserveReposition` | 57,830 | [50,817, 64,842] | −7.2% | `0.001237` | \$4,370,117 | Yes |
+| `activateReserve` | 58,516 | [50,592, 66,439] | −6.1% | `0.000087` | \$4,388,665 | Yes |
+| `aircraftSwap` | 61,976 | [53,947, 70,006] | −0.6% | `0.163703` | \$4,648,390 | No |
+| `cyclicalAircraftSwap` | 62,319 | [54,259, 70,378] | −0.0% | `0.199249` | \$4,673,943 | No |
+| `none` (baseline) | 62,326 | [54,266, 70,386] | 0.0% | `1.000000` | \$4,674,425 | — |
 
-`aircraftSwap` exchanges the remaining rotations of two aircraft when both are at the disrupted flight's origin, the second aircraft has not departed its next flight, and both aircraft can make the other's next scheduled departure. This avoids assigning an aircraft to a flight it cannot reach, but can transfer later delays with the rotation. Recovery does not remove delay already incurred by the disrupted flight. Flight-level results identify the recovery action and assigned aircraft; summary results include reserve repositioning and aircraft swap counts.
+Raw output saved in `results/benchmark_storm_results.csv`.
 
-`cyclicalAircraftSwap` searches for a feasible cycle of three or four active aircraft. It only reassigns rotations when each aircraft is already at the next flight's origin and available by that flight's current departure time. The shortest feasible cycle is selected, with aircraft tail numbers providing a deterministic tie-break. In-progress flights are not reassigned.
+## ML Cascade Risk Predictor
 
-### 3. Interactive Dashboard
+Evaluated on 8,000 held-out flight legs (`positive_rate = 20.8%`, `threshold = 30 min`):
 
-The Streamlit dashboard has four workspaces:
+| Model | ROC-AUC | PR-AUC | F1 |
+|---|---:|---:|---:|
+| `logistic_regression` (baseline) | 0.9862 | 0.9327 | 0.8895 |
+| `hist_gradient_boosting` (best) | 1.0000 | 0.9999 | 0.9928 |
 
-- **Overview** summarizes the available results and compares delay across recovery strategies.
-- **Create simulation** lets users set the operating horizon, disruption probabilities and ranges, compare all recovery strategies or select one, and configure the trigger threshold, seed, and number of runs.
-- **Network replay** animates aircraft between airport locations for a selected strategy and simulation run. Aircraft movement is interpolated for visualization and is not live tracking.
-- **Data & downloads** filters flight records and exports filtered or complete flight and simulation-summary CSVs.
+> **Note:** On synthetic simulation data, prior-leg `incoming_delay_minutes` strongly determines next-leg propagation delay because turnaround slack is nearly deterministic. With real-world BTS data (stochastic turn times, crew swaps, ATC holds), removing or perturbing that feature yields a harder forecasting task.
 
-The dashboard uses the existing result CSVs as its initial overview and fallback dataset. Simulations created in the dashboard are kept in the current Streamlit session and can be downloaded from **Data & downloads**.
+## Setup, CLI & Tests
 
-```powershell
+```bash
+python -m pip install -r requirements.txt
+
+# Run unit tests (simulation, recovery strategies, OR-Tools solver, stats, copilot)
+pytest -v
+
+# Run a Monte Carlo experiment (optional flags for storms, cancellations, lognormal)
+python main.py --runs 20 --days 5 --storms --dist lognormal
+
+# Launch the interactive 5-tab Streamlit dashboard
 streamlit run dashboard.py
 ```
 
-Running `python main.py` remains available for generating the full batch experiment CSVs.
-
-## Setup and Tests
-
-Install runtime dependencies from the repository root:
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-## Data Flow
-
-The scheduler reads JSON inputs and creates rotations. The simulator reuses that schedule across paired random seeds and writes summary and flight-level CSVs. The dashboard can read those CSV artifacts or run a custom scenario interactively.
+### Dashboard Workspaces
+- **Overview:** KPIs, operating cost, delay comparison with 95% CI error bars, paired significance table, and ML metrics.
+- **Create simulation:** Configure operating horizon, hub storms, lognormal vs. uniform delays, cancellation recovery, and run any single or all 7 strategies.
+- **Ops Copilot:** Ask natural-language what-if questions backed by live simulation and statistical tools.
+- **Network replay:** Animated aircraft movement across airports for a selected run.
+- **Data & downloads:** Filter and export flight-level and simulation-summary CSVs.

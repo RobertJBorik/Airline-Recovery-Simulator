@@ -246,6 +246,16 @@ class CyclicalAircraftSwap:
         return True
 
 
+def _make_optimized_recovery():
+    from recovery.optimizer import OptimizedRecovery
+    return OptimizedRecovery()
+
+
+def _make_proactive_ml():
+    from ml.delay_predictor import ProactiveMLRecovery
+    return ProactiveMLRecovery()
+
+
 class RecoveryManager:
     STRATEGIES = {
         "none": NoRecovery,
@@ -253,6 +263,8 @@ class RecoveryManager:
         "activateReserveReposition": lambda: ActivateReserve(reposition=True),
         "aircraftSwap": SwapAircraft,
         "cyclicalAircraftSwap": CyclicalAircraftSwap,
+        "optimizedRecovery": _make_optimized_recovery,
+        "proactiveML": _make_proactive_ml,
     }
 
     def __init__(self, strategy: str):

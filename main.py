@@ -1,25 +1,34 @@
+import argparse
+import copy
 import random
 import pandas as pd
-import copy
 
+from analysis import paired_strategy_comparison
 from config import Config
 from loaders import load_airports, load_aircraft, load_routes
 from scheduler import generate_schedule
 from simulation import run_simulation
-from helper import collect_flight_results, print_schedule
+from helper import collect_flight_results
+
+
+DEFAULT_STRATEGIES = (
+    "none",
+    "activateReserve",
+    "activateReserveReposition",
+    "aircraftSwap",
+    "cyclicalAircraftSwap",
+    "optimizedRecovery",
+    "proactiveML",
+)
 
 
 def run_experiment(
     num_simulations=50,
-    strategies=(
-        "none",
-        "activateReserve",
-        "activateReserveReposition",
-        "aircraftSwap",
-        "cyclicalAircraftSwap",
-    ),
+    strategies=DEFAULT_STRATEGIES,
+    config=None,
 ):
-    config = Config()
+    if config is None:
+        config = Config()
 
     airports = load_airports("data/airports.json")
     aircraft = load_aircraft("data/aircraft.json")
@@ -61,16 +70,37 @@ def run_experiment(
 
     return results_df, flights_df
 
+
 def main():
-    results_df, flights_df = run_experiment()
+    parser = argparse.ArgumentParser(description="Run Monte Carlo airline recovery experiments.")
+    parser.add_argument("--runs", type=int, default=50, help="Number of paired Monte Carlo seeds")
+    parser.add_argument("--days", type=int, default=7, help="Operating days per simulation")
+    parser.add_argument("--storms", action="store_true", help="Enable correlated hub weather storms")
+    parser.add_argument("--cancellations", action="store_true", help="Enable strategic cancellations")
+    parser.add_argument(
+        "--dist",
+        choices=("uniform", "lognormal"),
+        default="uniform",
+        help="Delay sampling distribution",
+    )
+    args = parser.parse_args()
+
+    cfg = Config(
+        simulation_days=args.days,
+        enable_hub_storms=args.storms,
+        enable_cancellation_recovery=args.cancellations,
+        delay_distribution=args.dist,
+    )
+    results_df, flights_df = run_experiment(num_simulations=args.runs, config=cfg)
 
     results_df.to_csv("results/simulation_results.csv", index=False)
-
     flights_df.to_csv("results/flight_results.csv", index=False)
 
     print("Simulation complete.")
     print(f"{len(results_df)} simulations")
     print(f"{len(flights_df)} flight records")
+    print("\nPaired comparison vs baseline (total_delay_minutes):")
+    print(paired_strategy_comparison(results_df, metric="total_delay_minutes", baseline="none").to_string(index=False))
 
 
 if __name__ == "__main__":

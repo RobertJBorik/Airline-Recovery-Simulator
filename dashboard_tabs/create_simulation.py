@@ -16,6 +16,8 @@ STRATEGIES = {
     "Activate and reposition reserve": "activateReserveReposition",
     "Swap aircraft": "aircraftSwap",
     "Cyclical aircraft swap": "cyclicalAircraftSwap",
+    "OR-Tools optimized recovery": "optimizedRecovery",
+    "ML proactive recovery": "proactiveML",
 }
 ALL_STRATEGIES_LABEL = "All strategies"
 
@@ -25,6 +27,9 @@ def _run_simulations(root, settings, progress):
         simulation_days=settings["simulation_days"],
         recovery_strategy=settings["recovery_strategies"][0],
         recovery_threshold_minutes=settings["recovery_threshold_minutes"],
+        delay_distribution=settings["delay_distribution"],
+        enable_hub_storms=settings["enable_hub_storms"],
+        enable_cancellation_recovery=settings["enable_cancellations"],
         weather_delay_probability=settings["weather_probability"],
         weather_delay_min=settings["weather_min"],
         weather_delay_max=settings["weather_max"],
@@ -78,7 +83,7 @@ def _run_simulations(root, settings, progress):
 def render(root):
     st.title("Create a simulation")
     st.caption(
-        "Set the operating horizon, disruption levels, and recovery policy. "
+        "Set the operating horizon, hub storm disruptions, delay distribution, and recovery policy. "
         "Your scenario runs in this dashboard session."
     )
 
@@ -96,14 +101,14 @@ def render(root):
             "Operating days",
             min_value=1,
             max_value=30,
-            value=7,
+            value=5,
         )
         strategy_label = scenario_columns[2].selectbox(
             "Recovery strategy",
             [ALL_STRATEGIES_LABEL, *STRATEGIES],
         )
 
-        threshold_column, seed_column = st.columns(2)
+        threshold_column, seed_column, dist_column = st.columns(3)
         recovery_threshold = threshold_column.number_input(
             "Recovery trigger (minutes)",
             min_value=0,
@@ -118,6 +123,23 @@ def render(root):
             value=42,
             help="Use the same seed and settings to reproduce a scenario.",
         )
+        delay_distribution = dist_column.selectbox(
+            "Delay distribution",
+            ["uniform", "lognormal"],
+            help="Lognormal adds a realistic right tail of severe delays.",
+        )
+
+        opt_col1, opt_col2 = st.columns(2)
+        enable_hub_storms = opt_col1.checkbox(
+            "Enable correlated hub weather storms",
+            value=True,
+            help="Random multi-hour storms delay all departures from affected hub airports.",
+        )
+        enable_cancellations = opt_col2.checkbox(
+            "Enable strategic cancellation recovery",
+            value=False,
+            help="Cancel flights whose unrecovered delay exceeds 4 hours.",
+        )
 
         st.subheader("Disruption probabilities")
         probability_columns = st.columns(3)
@@ -125,7 +147,7 @@ def render(root):
             "Weather (%)",
             min_value=0,
             max_value=80,
-            value=10,
+            value=8,
             step=1,
         ) / 100
 
@@ -141,7 +163,7 @@ def render(root):
             "Maintenance (%)",
             min_value=0,
             max_value=50,
-            value=5,
+            value=2,
             step=1,
         ) / 100
 
@@ -169,7 +191,7 @@ def render(root):
         submitted = st.form_submit_button(
             "Run simulation",
             type="primary",
-            width='stretch',
+            use_container_width=True,
         )
 
     if submitted:
@@ -198,6 +220,9 @@ def render(root):
                 "simulation_days": int(days),
                 "recovery_strategies": recovery_strategies,
                 "recovery_threshold_minutes": int(recovery_threshold),
+                "delay_distribution": delay_distribution,
+                "enable_hub_storms": bool(enable_hub_storms),
+                "enable_cancellations": bool(enable_cancellations),
                 "seed": int(seed),
                 "weather_probability": weather_probability,
                 "weather_min": int(weather_min),
@@ -239,8 +264,10 @@ def render(root):
             f"{results['total_delay_minutes'].mean():,.0f} min",
         )
         third.metric(
-            "Average recovery activations",
-            f"{results['reserve_activations'].mean():.1f}",
+            "Average operating cost",
+            f"${results['total_operating_cost'].mean():,.0f}"
+            if "total_operating_cost" in results
+            else "N/A",
         )
-        st.dataframe(results, hide_index=True, width='stretch')
-        st.caption("Open Data & downloads to inspect or export the generated records.")
+        st.dataframe(results, hide_index=True, use_container_width=True)
+        st.caption("Open Overview for paired significance tests or Ops Copilot to ask what-if questions.")
