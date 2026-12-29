@@ -256,6 +256,21 @@ def _make_proactive_ml():
     return ProactiveMLRecovery()
 
 
+def _make_quick_turn():
+    from recovery.tactical import QuickTurnRecovery
+    return QuickTurnRecovery()
+
+
+def _make_speed_up():
+    from recovery.tactical import SpeedUpRecovery
+    return SpeedUpRecovery()
+
+
+def _make_hybrid():
+    from recovery.tactical import HybridRecovery
+    return HybridRecovery()
+
+
 class RecoveryManager:
     STRATEGIES = {
         "none": NoRecovery,
@@ -263,8 +278,11 @@ class RecoveryManager:
         "activateReserveReposition": lambda: ActivateReserve(reposition=True),
         "aircraftSwap": SwapAircraft,
         "cyclicalAircraftSwap": CyclicalAircraftSwap,
+        "quickTurn": _make_quick_turn,
+        "speedUpRecovery": _make_speed_up,
         "optimizedRecovery": _make_optimized_recovery,
         "proactiveML": _make_proactive_ml,
+        "hybridRecovery": _make_hybrid,
     }
 
     def __init__(self, strategy: str):

@@ -57,6 +57,27 @@ class Config:
     cancellation_penalty: float = 15000.0
     swap_penalty_cost: float = 400.0
 
+    # Passenger impact model (optional; disabled by default for backwards compat)
+    enable_passenger_impact: bool = False
+    default_seat_capacity: int = 150
+    default_load_factor: float = 0.85
+    connecting_passenger_fraction: float = 0.35
+    misconnect_delay_threshold: int = 30        # arrival delay causing missed hub connections
+    misconnect_rebook_delay_minutes: int = 120  # average wait for rebooked passengers
+    misconnect_cost_per_passenger: float = 250.0
+
+    # Simplified FAR Part 117 crew duty limits (optional)
+    enable_crew_constraints: bool = False
+    max_crew_duty_minutes: int = 660            # 11-hour daily Flight Duty Period (FDP)
+    crew_swap_delay_minutes: int = 45           # reserve crew call-in delay
+    crew_violation_penalty: float = 2500.0      # cost per reserve crew call-in
+
+    # Tactical delay-save levers (quick-turn & block-time speed-up)
+    quick_turn_minutes: int = 30                # compressed turn time vs standard 45 min
+    quick_turn_cost: float = 600.0              # priority ground handling fee
+    max_speedup_minutes: int = 15               # max block-time compression per flight
+    speedup_fuel_cost_per_minute: float = 40.0  # extra fuel burn cost per minute saved
+
     random_seed: int = 42
 
     # Scheduler Weights

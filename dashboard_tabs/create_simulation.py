@@ -16,8 +16,11 @@ STRATEGIES = {
     "Activate and reposition reserve": "activateReserveReposition",
     "Swap aircraft": "aircraftSwap",
     "Cyclical aircraft swap": "cyclicalAircraftSwap",
+    "Quick-turn ground handling": "quickTurn",
+    "Airborne speed-up (Cost Index)": "speedUpRecovery",
     "OR-Tools optimized recovery": "optimizedRecovery",
     "ML proactive recovery": "proactiveML",
+    "Hybrid (OR-Tools + Quick-Turn + Speed-Up)": "hybridRecovery",
 }
 ALL_STRATEGIES_LABEL = "All strategies"
 
@@ -30,6 +33,8 @@ def _run_simulations(root, settings, progress):
         delay_distribution=settings["delay_distribution"],
         enable_hub_storms=settings["enable_hub_storms"],
         enable_cancellation_recovery=settings["enable_cancellations"],
+        enable_passenger_impact=settings["enable_passenger_impact"],
+        enable_crew_constraints=settings["enable_crew_constraints"],
         weather_delay_probability=settings["weather_probability"],
         weather_delay_min=settings["weather_min"],
         weather_delay_max=settings["weather_max"],
@@ -129,16 +134,26 @@ def render(root):
             help="Lognormal adds a realistic right tail of severe delays.",
         )
 
-        opt_col1, opt_col2 = st.columns(2)
+        opt_col1, opt_col2, opt_col3, opt_col4 = st.columns(4)
         enable_hub_storms = opt_col1.checkbox(
-            "Enable correlated hub weather storms",
+            "Hub weather storms",
             value=True,
             help="Random multi-hour storms delay all departures from affected hub airports.",
         )
         enable_cancellations = opt_col2.checkbox(
-            "Enable strategic cancellation recovery",
+            "Strategic cancellations",
             value=False,
             help="Cancel flights whose unrecovered delay exceeds 4 hours.",
+        )
+        enable_passenger_impact = opt_col3.checkbox(
+            "Passenger misconnections",
+            value=True,
+            help="Track booked passengers, delay minutes, and missed hub connections.",
+        )
+        enable_crew_constraints = opt_col4.checkbox(
+            "Crew duty limits (FAR 117)",
+            value=True,
+            help="Enforce simplified 11-hour daily Flight Duty Period with reserve crew call-ins.",
         )
 
         st.subheader("Disruption probabilities")
@@ -223,6 +238,8 @@ def render(root):
                 "delay_distribution": delay_distribution,
                 "enable_hub_storms": bool(enable_hub_storms),
                 "enable_cancellations": bool(enable_cancellations),
+                "enable_passenger_impact": bool(enable_passenger_impact),
+                "enable_crew_constraints": bool(enable_crew_constraints),
                 "seed": int(seed),
                 "weather_probability": weather_probability,
                 "weather_min": int(weather_min),

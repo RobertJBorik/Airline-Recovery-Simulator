@@ -53,6 +53,9 @@ class Aircraft:
     next_flight_index: int = 0
     total_flights: int = 0
     total_flight_minutes: int = 0
+    daily_duty_minutes: int = 0
+    current_duty_day: int = 0
+    crew_violations: int = 0
 
     @property
     def remaining_flights(self):
@@ -76,6 +79,9 @@ class Aircraft:
         self.next_flight_index = 0
         self.total_flights = 0
         self.total_flight_minutes = 0
+        self.daily_duty_minutes = 0
+        self.current_duty_day = 0
+        self.crew_violations = 0
     
 @dataclass
 class Flight:
@@ -99,6 +105,17 @@ class Flight:
     recovery_aircraft_id: str | None = None
     recovery_reposition_minutes: int = 0
     storm_affected: bool = False
+
+    # Passenger & crew impact
+    seat_capacity: int = 150
+    booked_passengers: int = 128
+    missed_connections: int = 0
+    passenger_delay_minutes: int = 0
+    crew_duty_exceeded: bool = False
+
+    # Tactical delay-save tracking
+    speedup_minutes_saved: int = 0
+    quick_turn_applied: bool = False
 
     cancellation_reason: str | None = None
     status: str = "Scheduled"
@@ -142,6 +159,11 @@ class Flight:
         self.recovery_aircraft_id = None
         self.recovery_reposition_minutes = 0
         self.storm_affected = False
+        self.missed_connections = 0
+        self.passenger_delay_minutes = 0
+        self.crew_duty_exceeded = False
+        self.speedup_minutes_saved = 0
+        self.quick_turn_applied = False
 
         self.status = "Scheduled"
         self.cancellation_reason = None

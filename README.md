@@ -27,34 +27,45 @@ flowchart LR
    - Supports **uniform** and **lognormal** (heavy-tailed) delay distributions.
    - Optional **strategic cancellation recovery** preserving flight conservation (`completed + cancelled == total_flights`) and spatial continuity.
    - Operational cost KPIs in USD (`delay_cost`, `ferry_cost`, `cancellation_cost`, `swap_cost`, `total_operating_cost`).
-3. **7 Recovery Policies (`recovery/`)**
+3. **10 Recovery Policies (`recovery/`)**
    - `none`: Baseline with no intervention.
    - `activateReserve`: Deploys an idle reserve already at the disrupted origin.
    - `activateReserveReposition`: Ferries an idle reserve from another airport using great-circle distance + turnaround time.
    - `aircraftSwap`: Pairwise swap of remaining rotations between two aircraft at the origin.
    - `cyclicalAircraftSwap`: Deterministic search for feasible 3- or 4-aircraft rotation cycles.
+   - `quickTurn`: Priority ground handling compressing turnaround time from 45 min to 30 min (\$600/turn).
+   - `speedUpRecovery`: Airborne block-time compression (higher Cost Index cruise speed) saving up to 15 min per delayed leg (\$40/min extra fuel).
    - `optimizedRecovery`: Rolling-horizon **Google `OR-Tools` CP-SAT** optimizer jointly weighing reserve activation, reserve ferry repositioning, pairwise swaps, and multi-aircraft cycles to minimize total cost.
    - `proactiveML`: Uses the trained cascade delay risk predictor to trigger `optimizedRecovery` before a delay crosses the static 30-minute threshold.
-4. **Paired Statistical Analysis (`analysis.py`)**
+   - `hybridRecovery`: Stacks **OR-Tools CP-SAT + Quick-Turn + Speed-Up**.
+4. **Passenger & Crew Impact (`events.py`, `metrics.py`)**
+   - Tracks booked passengers (~85% load factor), passenger delay minutes, and **missed hub connections** (with rebooking delay & cost penalty) when `enable_passenger_impact=True`.
+   - Tracks simplified **FAR Part 117 daily Flight Duty Period (FDP)** limits (11-hour cap with reserve crew call-in delay & cost) when `enable_crew_constraints=True`.
+5. **Paired Statistical Analysis (`analysis.py`)**
    - Computes 95% confidence intervals, paired *t*-test and Wilcoxon signed-rank *p*-values, and Cohen's *d* effect sizes across paired simulation seeds.
-5. **ML Cascade Risk Predictor (`ml/delay_predictor.py`)**
+6. **ML Cascade Risk Predictor (`ml/delay_predictor.py`)**
    - Trains a `LogisticRegression` baseline and `HistGradientBoostingClassifier` on rotation-ordered, leakage-free pre-departure features to predict `propagated_delay >= 30 min`.
-6. **Ops What-If Copilot (`copilot/tools.py`, `dashboard_tabs/copilot.py`)**
+7. **Ops What-If Copilot (`copilot/tools.py`, `dashboard_tabs/copilot.py`)**
    - Tool-using natural-language interface inside the dashboard that runs live scenarios, queries paired statistical tables, summarizes storm impact, and reports ML evaluation metrics directly from computed outputs (works offline with no API key).
 
-## Benchmark Results (Hub Storms + Lognormal Delays)
+## Benchmark Results (Hub Storms + Lognormal Delays + Passengers + Crew)
 
-15 paired Monte Carlo seeds × 5 operating days × 7 strategies (`enable_hub_storms=True`, `hub_storm_probability=0.30`, `delay_distribution="lognormal"`):
+15 paired Monte Carlo seeds × 5 operating days × 10 strategies (`enable_hub_storms=True`, `hub_storm_probability=0.30`, `delay_distribution="lognormal"`, `enable_passenger_impact=True`, `enable_crew_constraints=True`):
 
-| Strategy | Mean Delay (min) | 95% CI (min) | vs. `none` | Paired *t*-test *p* | Mean Cost (USD) | Significant (α=0.05) |
-|---|---:|---:|---:|---:|---:|:---:|
-| **`optimizedRecovery` (OR-Tools)** | **42,379** | [37,395, 47,364] | **−32.0%** | `0.000001` | **\$3,188,252** | Yes |
-| **`proactiveML`** | **42,379** | [37,395, 47,364] | **−32.0%** | `0.000001` | **\$3,188,252** | Yes |
-| `activateReserveReposition` | 57,830 | [50,817, 64,842] | −7.2% | `0.001237` | \$4,370,117 | Yes |
-| `activateReserve` | 58,516 | [50,592, 66,439] | −6.1% | `0.000087` | \$4,388,665 | Yes |
-| `aircraftSwap` | 61,976 | [53,947, 70,006] | −0.6% | `0.163703` | \$4,648,390 | No |
-| `cyclicalAircraftSwap` | 62,319 | [54,259, 70,378] | −0.0% | `0.199249` | \$4,673,943 | No |
-| `none` (baseline) | 62,326 | [54,266, 70,386] | 0.0% | `1.000000` | \$4,674,425 | — |
+| Strategy | Mean Delay (min) | vs. `none` | Paired *t*-test *p* | Mean Cost (USD) | Avg Missed Connections |
+|---|---:|---:|---:|---:|---:|
+| **`hybridRecovery`** | **31,103** | **−79.9%** | `<0.000001` | **\$5,693,759** | **10,224** |
+| `quickTurn` | 41,509 | −73.2% | `<0.000001` | \$8,043,180 | 16,788 |
+| `speedUpRecovery` | 67,764 | −56.2% | `<0.000001` | \$10,964,588 | 20,823 |
+| **`optimizedRecovery` (OR-Tools)** | **105,849** | **−31.6%** | `0.000001` | **\$14,618,080** | **24,951** |
+| `proactiveML` | 105,961 | −31.5% | `0.000001` | \$14,632,454 | 24,975 |
+| `activateReserve` | 144,307 | −6.8% | `0.000086` | \$18,286,172 | 28,134 |
+| `activateReserveReposition` | 144,359 | −6.7% | `0.000014` | \$18,313,436 | 28,083 |
+| `aircraftSwap` | 154,370 | −0.2% | `0.082870` | \$19,394,615 | 29,517 |
+| `cyclicalAircraftSwap` | 154,488 | −0.2% | `0.164402` | \$19,406,368 | 29,529 |
+| `none` (baseline) | 154,748 | 0.0% | — | \$19,431,820 | 29,553 |
+
+> **Engineering insight:** Small per-leg tactical saves (15 min via quick-turn or airborne speed-up) compound dramatically in a tightly rotated network by breaking domino cascades *before* they trigger overnight curfews. In production, ground-crew capacity limits and ATC slot restrictions would cap how frequently quick-turns and speed-ups can be deployed.
 
 Raw output saved in `results/benchmark_storm_results.csv`.
 

@@ -74,6 +74,21 @@ def render(results_df, root=None):
     if avg_cost is not None:
         metrics[4].metric("Avg operating cost", f"${avg_cost:,.0f}")
 
+    # Optional aviation domain KPIs (passengers & FAR 117 crew duty)
+    has_pax = "missed_connections" in results_df and results_df["missed_connections"].sum() > 0
+    has_crew = "crew_duty_violations" in results_df and results_df["crew_duty_violations"].sum() > 0
+    if has_pax or has_crew:
+        dom_cols = st.columns(3)
+        if has_pax:
+            dom_cols[0].metric("Avg missed connections", f"{results_df['missed_connections'].mean():,.0f}")
+            if "passenger_delay_minutes" in results_df:
+                dom_cols[1].metric(
+                    "Avg passenger delay (hrs)",
+                    f"{results_df['passenger_delay_minutes'].mean() / 60:,.0f}",
+                )
+        if has_crew:
+            dom_cols[2].metric("Avg crew duty call-ins", f"{results_df['crew_duty_violations'].mean():.1f}")
+
     # Paired statistical comparison
     stats_df = (
         paired_strategy_comparison(results_df, metric="total_delay_minutes", baseline="none")

@@ -32,7 +32,10 @@ def _build_base(days=3, **config_kwargs):
         "activateReserveReposition",
         "aircraftSwap",
         "cyclicalAircraftSwap",
+        "quickTurn",
+        "speedUpRecovery",
         "optimizedRecovery",
+        "hybridRecovery",
     ],
 )
 def test_all_recovery_strategies_conserve_flights(strategy):
@@ -87,3 +90,26 @@ def test_paired_strategy_comparison_computes_stats():
     assert opt_row["diff_vs_baseline"] == -300.0
     assert opt_row["pct_change_vs_baseline"] == pytest.approx(-28.71, abs=0.05)
     assert bool(opt_row["significant_0_05"]) is True
+
+
+def test_passenger_and_crew_impact_metrics():
+    cfg, airports, fleet = _build_base(
+        days=3,
+        recovery_strategy="hybridRecovery",
+        enable_hub_storms=True,
+        hub_storm_probability=0.5,
+        enable_passenger_impact=True,
+        enable_crew_constraints=True,
+        max_crew_duty_minutes=420,  # tight 7-hour FDP so test reliably triggers crew call-ins
+    )
+    sim_fleet = copy.deepcopy(fleet)
+    schedule = [f for p in sim_fleet.values() for f in p.assigned_flights]
+    m = run_simulation(schedule, sim_fleet, cfg, simulation_seed=101, airports=airports)
+
+    assert m.completed + m.cancelled == m.total_flights
+    assert m.total_passengers_carried > 0
+    assert m.passenger_delay_minutes >= 0
+    assert m.crew_duty_violations > 0
+    assert m.crew_cost == m.crew_duty_violations * cfg.crew_violation_penalty
+    assert m.misconnection_cost == m.missed_connections * cfg.misconnect_cost_per_passenger
+

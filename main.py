@@ -17,8 +17,11 @@ DEFAULT_STRATEGIES = (
     "activateReserveReposition",
     "aircraftSwap",
     "cyclicalAircraftSwap",
+    "quickTurn",
+    "speedUpRecovery",
     "optimizedRecovery",
     "proactiveML",
+    "hybridRecovery",
 )
 
 
@@ -77,6 +80,8 @@ def main():
     parser.add_argument("--days", type=int, default=7, help="Operating days per simulation")
     parser.add_argument("--storms", action="store_true", help="Enable correlated hub weather storms")
     parser.add_argument("--cancellations", action="store_true", help="Enable strategic cancellations")
+    parser.add_argument("--passengers", action="store_true", help="Enable passenger misconnection tracking")
+    parser.add_argument("--crew", action="store_true", help="Enable simplified FAR 117 crew duty limits")
     parser.add_argument(
         "--dist",
         choices=("uniform", "lognormal"),
@@ -89,6 +94,8 @@ def main():
         simulation_days=args.days,
         enable_hub_storms=args.storms,
         enable_cancellation_recovery=args.cancellations,
+        enable_passenger_impact=args.passengers,
+        enable_crew_constraints=args.crew,
         delay_distribution=args.dist,
     )
     results_df, flights_df = run_experiment(num_simulations=args.runs, config=cfg)

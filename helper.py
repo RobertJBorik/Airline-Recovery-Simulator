@@ -89,6 +89,12 @@ def collect_flight_results(schedule, simulation, recovery_strategy="none"):
             "recovery_aircraft": flight.recovery_aircraft_id,
             "recovery_reposition_minutes": flight.recovery_reposition_minutes,
             "storm_affected": flight.storm_affected,
+            "booked_passengers": flight.booked_passengers,
+            "missed_connections": flight.missed_connections,
+            "passenger_delay_minutes": flight.passenger_delay_minutes,
+            "crew_duty_exceeded": flight.crew_duty_exceeded,
+            "speedup_minutes_saved": flight.speedup_minutes_saved,
+            "quick_turn_applied": flight.quick_turn_applied,
         })
 
     return rows

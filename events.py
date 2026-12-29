@@ -147,6 +147,37 @@ def process_arrival(event, state):
     state.metrics.completed += 1
     state.metrics.max_delay = max(state.metrics.max_delay, flight.delay_minutes)
 
+    # Passenger impact (load factor + hub misconnections)
+    if state.config.enable_passenger_impact:
+        pax = max(1, int(round(flight.seat_capacity * state.config.default_load_factor)))
+        flight.booked_passengers = pax
+        state.metrics.total_passengers_carried += pax
+        arrival_delay = max(0, flight.actual_arrival - flight.scheduled_arrival)
+        pax_delay = pax * arrival_delay
+        dest_airport = state.airports.get(flight.destination) if state.airports else None
+        is_hub = dest_airport is not None and dest_airport.hub_size in ("major", "medium")
+        if is_hub and arrival_delay >= state.config.misconnect_delay_threshold:
+            missed = int(round(pax * state.config.connecting_passenger_fraction))
+            flight.missed_connections = missed
+            pax_delay += missed * state.config.misconnect_rebook_delay_minutes
+            state.metrics.missed_connections += missed
+        flight.passenger_delay_minutes = pax_delay
+        state.metrics.passenger_delay_minutes += pax_delay
+
+    # Simplified FAR Part 117 daily Flight Duty Period (FDP) check
+    if state.config.enable_crew_constraints:
+        duty_day = flight.actual_departure // state.config.day_minutes
+        if duty_day != plane.current_duty_day:
+            plane.current_duty_day = duty_day
+            plane.daily_duty_minutes = 0
+        plane.daily_duty_minutes += max(0, flight.actual_flight_time) + state.config.turn_time
+        if plane.daily_duty_minutes > state.config.max_crew_duty_minutes:
+            flight.crew_duty_exceeded = True
+            plane.crew_violations += 1
+            plane.daily_duty_minutes = 0  # reserve crew takes over fresh FDP
+            plane.available_time += state.config.crew_swap_delay_minutes
+            state.metrics.crew_duty_violations += 1
+
     plane.next_flight_index += 1
 
     if plane.next_flight_index >= len(plane.assigned_flights):
